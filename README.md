@@ -1,11 +1,17 @@
-# BOS-Greedy
-**Bottleneck-Oriented Overlap Scheduling（Greedy Baseline）**  
-**瓶頸導向可重疊排程（貪婪基準實作）**
+# BOS: Bottleneck-Oriented Overlap Scheduling
 
-## ▶ Dashboard Demo
+**Certified delay-tolerant recovery for overlap scheduling on identical machines**
+**可重疊排程的延遲容忍與可驗證修復（等效平行機）**
+
+> **Current version ｜ 目前版本：2026-12-09 unified manuscript**
+> Paper: [`BOS_unified_paper_20261209.pdf`](BOS_unified_paper_20261209.pdf) ·
+> Code and data: [`BOS_unified_20261209.zip`](BOS_unified_20261209.zip)
+>
+> Earlier files in this repository are kept for history only. Their results are
+> superseded; see [Version history](#-version-history--版本紀錄).
+> 本 repo 內較早的檔案僅作歷史紀錄，其結果已被取代，請見[版本紀錄](#-version-history--版本紀錄)。
 
 ![BOS Dashboard](assets/dashboard.png)
-
 
 ---
 
@@ -13,80 +19,137 @@
 
 ### English
 
-**BOS-Greedy** is a greedy baseline implementation of **Bottleneck-Oriented Overlap Scheduling (BOS)**, a scheduling framework designed for **multi-level BOM systems with partial assembly overlap**.
+In multi-level assembly a downstream operation may start once its predecessor
+has reached a given amount of progress, so operations overlap. When a material
+arrives late during execution, a planner has to decide whether the running plan
+can simply be pushed back, whether it must be reordered, or whether the
+delivery date is already lost.
 
-This project focuses on scheduling problems where:
-
-- Tasks are represented as a **Directed Acyclic Graph (DAG)**
-- Precedence constraints allow **partial availability / overlap**
-- The makespan is dominated by **dynamic bottleneck paths**, not static longest paths
-
-Traditional list scheduling or RCPSP heuristics often fail to control bottleneck amplification under overlap-tolerant execution.  
-**BOS-Greedy** explicitly prioritizes tasks by their **bottleneck contribution**, aiming to reduce critical-path inflation.
+This project studies that decision for identical parallel machines with bounded
+start–start lags and checkpoint-based recovery that preserves executed history.
 
 ### 中文
 
-**BOS-Greedy** 是 **Bottleneck-Oriented Overlap Scheduling（BOS）** 的一個**貪婪式基準實作**，目標在於處理 **多階層 BOM（物料結構）且允許部分齊套、可重疊啟動的排程問題**。
+多階層組裝中，下游工序在前置工序達到一定進度後即可開工，因此工序會重疊。執行途中若物料延遲到達，排程人員必須判斷：原計畫整體後推即可、必須重排順序，或是交期已經無法達成。
 
-本專案關注的排程特性包含：
-
-- 任務以 **有向無環圖（DAG）** 表示  
-- 前置限制允許「**部分到位即可啟動**」  
-- 完工時間（makespan）主要受 **動態瓶頸路徑** 主導，而非靜態最長路徑  
-
-傳統的清單排程（List Scheduling）或 RCPSP 啟發式方法，在可重疊執行情境下，往往無法有效抑制瓶頸鏈惡化。  
-**BOS-Greedy** 透過顯式考量「瓶頸貢獻度」，嘗試降低關鍵路徑的非必要延長。
+本專案針對等效平行機、有界 start–start lag、保留已執行歷史的 checkpoint 修復模型，研究這個判斷問題。
 
 ---
 
-## 🎯 Problem Setting ｜ 問題設定
+## 🧠 Contributions ｜ 主要內容
 
-### English
+| | English | 中文 |
+|---|---|---|
+| 1 | **Exact fixed-order tolerance box.** One reverse longest-path pass gives, for every pending material gate, the latest arrival that still meets the deadline. Right shift meets a deadline if and only if some schedule with the same machine order does. | **固定順序下的精確容忍區間。** 一次反向最長路徑計算即可得到每個待料關卡的最晚可接受到達時間；右移計畫能準時，若且唯若存在維持原機台順序的準時排程。 |
+| 2 | **Deadline witnesses.** When the test fails, each overlong path shows that an on-time repair must break at least one original machine-order constraint on it. Minimum hitting sets give a lower bound on the necessary disruption. | **交期見證路徑。** 檢查失敗時，每條過長路徑都證明準時修復必須打破其上至少一個原機台順序限制；最小 hitting set 給出必要變動量的下界。 |
+| 3 | **Witness-guided repair and a two-stage controller.** Local edits of the machine order driven by witnesses, with list rescheduling as fallback. | **見證導引修復與兩階段控制器。** 依見證路徑局部調整機台順序，失敗時退回清單重排。 |
+| 4 | **Audited evaluation,** including negative results (below). | **經稽核的實驗，** 包含負面結果（見下）。 |
 
-BOS-Greedy targets scheduling problems that combine:
-
-- Multi-level **Bill of Materials (BOM)**
-- **Partial assembly / overlap-tolerant execution**
-- Precedence-constrained parallel machine scheduling
-- Makespan minimization under dynamic bottlenecks
-
-These problems are generally **NP-hard**, making polynomial-time optimal solutions infeasible.  
-This repository provides a **deterministic greedy approximation baseline** designed for scalability and interpretability.
-
-### 中文
-
-BOS-Greedy 所處理的問題同時結合：
-
-- 多階層 **BOM 物料結構**
-- **部分齊套即可先行的重疊執行**
-- 具前置限制的平行機排程
-- 在動態瓶頸條件下最小化完工時間（makespan）
-
-此類問題普遍屬於 **NP-hard**，無法期待在多項式時間內取得最佳解。  
-本專案提供一個**可擴展、可解釋的確定性貪婪近似演算法基準**。
+The individual mathematical tools (Graham's list-scheduling argument, longest
+paths, disjunctive graphs, hitting sets) are standard and are not claimed as new.
+所用的數學工具皆為既有結果，本專案不主張其新穎性。
 
 ---
 
-## 🧠 Core Idea ｜ 核心概念
+## 📊 Results ｜ 實驗結果
 
-### English
+All instances are synthetic and generated from fixed seeds.
+所有實例皆為合成資料，由固定種子產生。
 
-Instead of ranking tasks by earliest start time, processing time, or static critical path length,  
-**BOS-Greedy** prioritizes tasks using a **bottleneck-oriented overlap score**.
+### Recovery ｜ 修復
 
-### 中文
+| Suite ｜ 實驗組 | Witness repair ｜ 見證修復 | BOS list rescheduling ｜ BOS 清單重排 |
+|---|---|---|
+| Small, 708 triggered feasible scenarios with exact oracles ｜ 小型，708 個可修復情境（含精確解） | on time in 708; minimum number of order changes in 674 ｜ 708 個準時，674 個達到最少順序變動 | on time in 674; mean 2.79 violated reference inequalities vs 1.23 ｜ 674 個準時，平均破壞 2.79 個參考不等式（修復為 1.23） |
+| Large, 2,250 triggered scenarios, 20–80 jobs ｜ 大型，2,250 個觸發情境 | on time in 1,796 ｜ 1,796 個準時 | on time in 2,204 ｜ 2,204 個準時 |
 
-**BOS-Greedy** 不僅依賴傳統排序指標，而是引入**瓶頸導向的重疊優先度指標**，以降低瓶頸放大效應。
+On larger instances the repair alone is **less reliable** than list rescheduling
+and its success rate falls with size, so it is recommended only as the first
+stage of a two-stage controller (on time in 2,224; mean violated inequalities
+5.74 against 15.4 for BOS rescheduling).
+在大型實例上，見證修復單獨使用時**不如**清單重排可靠，成功率隨規模下降，因此只建議作為兩階段控制器的第一階段。
+
+### Negative results ｜ 負面結果
+
+- **The BOS priority is not shown to be better than simple alternatives.** On
+  1,620 nominal pairs BOS is ahead of HEFT-rank by 0.205% on average
+  (503 wins / 849 ties / 268 losses). On 96 instances solved to optimality BOS
+  is optimal in 43, while the best of 32 random priority lists is optimal in 68.
+  **BOS 優先度未被證明優於簡單替代方案。** 平均僅領先 HEFT-rank 0.205%；在 96 個求得最佳解的實例中，BOS 達到最佳的有 43 個，32 條隨機清單取最佳則有 68 個。
+- **An earlier benchmark of ours (432 scenarios, 2026-09-29 version) had no
+  discriminating power.** Only 200 scenarios are feasible at all and every
+  reasonable method reaches that ceiling, so the earlier reading "DP and LP do
+  not help" was unfounded.
+  **我們先前的 432 情境實驗（0929 版）沒有鑑別力。** 只有 200 個情境可行，所有合理方法都達到這個上限，先前「DP 與 LP 沒有幫助」的解讀並不成立。
+
+### Limitations ｜ 限制
+
+No public benchmark or production data; identical machines; a single
+revelation; checkpoints, suspension and migration cost nothing; the repair is a
+heuristic and the infeasibility certificates are incomplete.
+未使用公開 benchmark 或工廠資料；僅等效平行機；單次延遲揭露；checkpoint、暫停與換機不計成本；修復為啟發式，不可行性證明並不完備。
+
+---
+
+## ▶ Reproduce ｜ 重現實驗
+
+```bash
+unzip BOS_unified_20261209.zip
+cd BOS_unified
+python -m pip install -r requirements.txt
+python run_all.py              # a few minutes ｜ 約數分鐘
+cd paper && latexmk -pdf main.tex
+```
+
+Tested with Python 3.13, NumPy 2.5.3, SciPy 1.18.1, pandas 3.0.5,
+Matplotlib 3.11.2. Every number in the manuscript is generated by
+`make_tables.py` from `results/`. Counts and makespans are deterministic;
+runtimes depend on the machine.
+稿內所有數字皆由 `make_tables.py` 從 `results/` 產生。計數與完工時間為確定性結果；執行時間依機器而異。
+
+| Path ｜ 路徑 | Content ｜ 內容 |
+|---|---|
+| `bos/` | Library: dispatch engine, recovery model, tolerance, witnesses, repair ｜ 程式庫 |
+| `run_*.py` | One script per experiment ｜ 各組實驗 |
+| `results/` | Raw CSV / JSON ｜ 原始結果 |
+| `tests/` | 14 regression tests ｜ 14 項回歸測試 |
+| `paper/` | LaTeX source and PDF ｜ 論文原始檔 |
+
+---
+
+## 🗂 Version history ｜ 版本紀錄
+
+Only the 2026-12-09 version should be cited. 請只引用 2026-12-09 版。
+
+| Date ｜ 日期 | Files ｜ 檔案 | Status ｜ 狀態 |
+|---|---|---|
+| 2026-12-09 | `BOS_unified_paper_20261209.pdf`, `BOS_unified_20261209.zip` | **Current ｜ 目前版本** |
+| 2026-11-28 | `BOS_Structural_Recovery_20261128.*` | Theory merged into the current version ｜ 理論已併入目前版本 |
+| 2026-09-29 | `BOS2L_20260929*` | 432-scenario benchmark shown to be non-discriminating ｜ 432 情境實驗已證實無鑑別力 |
+| 2026-09-27, 09-28 | `BOS_two_layer_20260927.pdf`, `BOS_IEEE_20260928.pdf`, `BOS2L_DP_20260928*` | Nominal results carried over; D+E bound and arbitrary-interruption DP model not included ｜ nominal 結果沿用；D+E 界限與任意中斷 DP 模型未納入 |
+| 2026-09-14, 09-15 | `BOS_greedy_2026091*.pdf`, `BOS20260915.zip` | Model and list bound carried over ｜ 模型與清單界限沿用 |
+| 2025-11 – 2026-03 | `BOS_greedy_2025*.pdf`, `BOS_greedy_202601*.pdf`, `BOS_greedy_20260323.pdf`, `BOS-Greedy 英文版 20251118.*`, `BOS-Greedy實驗設計20251117.zip` | **Superseded.** Claims that BOS improves on HEFT by 0.7–1.1% or is optimal on all small instances are not supported by later experiments ｜ **已被取代。**「優於 HEFT 0.7–1.1%」與「小型實例全部達到最佳解」的說法未獲後續實驗支持 |
+
+### Legacy code in the repository root ｜ 根目錄的舊程式
+
+`bos_greedy.py`, `heft.py`, `ls.py`, `list_scheduling.py`, `sbp.py`,
+`bos_greedy_schedule(example).py`, `UIdemo.py`, `bos.c`, `bos.cpp` belong to the
+early versions (January–March 2026). They are **not** used by the current paper
+and are not maintained; `sbp.py` is an unimplemented stub.
+以上檔案屬於 2026 年 1–3 月的早期版本，**不是**目前論文使用的程式，也不再維護；`sbp.py` 為未實作的空殼。
 
 ---
 
 ## 📎 Citation ｜ 學術引用
 
 ```bibtex
-@misc{hong2026bosgreedy,
+@misc{hong2026bos,
   author       = {Hong, Zhen},
-  title        = {BOS-Greedy: Bottleneck-Oriented Overlap Scheduling},
+  title        = {Certified Delay-Tolerant Recovery for Overlap Scheduling on
+                  Identical Machines: Tolerance Boxes, Deadline Witnesses, and
+                  Witness-Guided Repair},
   year         = {2026},
+  note         = {Manuscript, version of 2026-12-09},
   url          = {https://github.com/scuranger0625/BOS-Greedy}
 }
 ```
@@ -95,15 +158,15 @@ Instead of ranking tasks by earliest start time, processing time, or static crit
 
 ## 📄 License ｜ 授權條款
 
-This project is licensed under the **MIT License**.  
+This project is licensed under the **MIT License**.
 本專案採用 **MIT 授權條款**，詳見 `LICENSE` 檔案。
 
 ---
 
 ## 🙋 Author ｜ 作者
 
-**洪禎**  
+**洪禎**
 國立中央大學 資訊工程博士
-國立中正大學 碩士  
+國立中正大學 碩士
 
 GitHub: https://github.com/scuranger0625
